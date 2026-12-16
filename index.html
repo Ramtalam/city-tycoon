@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>City Tycoon</title>
+<meta name="claude:search" content="A property trading board game played in the browser. Two to four players, each a person or a computer, roll dice around a board of world cities, buy them, build houses and hotels, collect rent and draw Chance and Treasure cards until one tycoon is left. A colourful square board with a game table panel showing players, cash and a game log.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='10' y='10' width='80' height='80' rx='16' fill='%23e8443a'/><circle cx='35' cy='35' r='8' fill='white'/><circle cx='65' cy='65' r='8' fill='white'/><circle cx='50' cy='50' r='8' fill='white'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --felt: #0f3b31; --felt-2: #17513f; --cream: #fbf6e9; --ink: #1d2a26; --muted: #5d6b66; --line: #263f37;
+    --accent: #e8443a; --gold: #f4b63f;
+    --b: min(94vw, 88vh, 780px);
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--ink); font: 15px/1.45 Inter, system-ui, sans-serif; overflow-x: clip;
+    background: radial-gradient(ellipse at 40% 20%, var(--felt-2), var(--felt) 70%);
+  }
+  button { font: 600 15px Inter, sans-serif; cursor: pointer; border-radius: 10px; border: 0; min-height: 44px; padding: 10px 16px; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-main { background: var(--accent); color: #fff; box-shadow: 0 3px 0 #a92a22; }
+  .btn-main:active { transform: translateY(2px); box-shadow: 0 1px 0 #a92a22; }
+  .btn-alt { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 2px #cfd8d3, 0 2px 0 #b9c4bf; }
+  .btn-gold { background: var(--gold); color: #3a2a00; box-shadow: 0 3px 0 #b8841c; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+<style>
+  .pawn { width: calc(var(--b) * .044); height: calc(var(--b) * .055); filter: drop-shadow(0 3px 3px rgba(0,0,0,.35)); overflow: visible; }
+  .pawn.now { animation: bob 1s ease-in-out infinite; }
+  .pawn.hop { animation: hop .17s ease-out; }
+  @keyframes hop { 50% { transform: translateY(-55%) scale(1.12); } }
+  .pl .pawn { width: 30px; height: 38px; }
+  .turn .pawn { width: 1.7em; height: 2.1em; }
+  .lm { width: 2.4em; height: 2.4em; } .cell.l .lm, .cell.r .lm { width: 1.9em; height: 1.9em; }
+  .house.new, .hotel.new { animation: plop .6s cubic-bezier(.3,1.6,.5,1) both; }
+  @keyframes plop { from { transform: translateY(-300%) scale(.2); opacity: 0; } }
+  .stamp { position: absolute; inset: 14% 6%; display: flex; align-items: center; justify-content: center; z-index: 4;
+    font: 1.6em 'Lilita One', sans-serif; color: var(--sc); border: 3px solid var(--sc); border-radius: 6px;
+    background: rgba(255,255,255,.75); animation: stamp 1.6s ease-out both; pointer-events: none; }
+  @keyframes stamp { 0% { transform: rotate(-14deg) scale(2.6); opacity: 0; } 14% { transform: rotate(-14deg) scale(1); opacity: 1; }
+    75% { transform: rotate(-14deg) scale(1); opacity: 1; } 100% { transform: rotate(-14deg) scale(1.1); opacity: 0; } }
+  .pulse { position: absolute; inset: 0; pointer-events: none; z-index: 2; box-shadow: inset 0 0 0 3px var(--gold); animation: glow 1.4s ease-in-out infinite; }
+  @keyframes glow { 50% { box-shadow: inset 0 0 0 6px rgba(244,182,63,.35); } }
+
+  .die3 { --d: calc(var(--b) * .078); width: var(--d); height: var(--d); perspective: 600px; }
+  .die3.drop { animation: drop var(--dur) cubic-bezier(.3,.7,.4,1); }
+  @keyframes drop { 0% { transform: translateY(-120%); } 55% { transform: translateY(8%); } 75% { transform: translateY(-10%); } 100% { transform: none; } }
+  .cube { width: 100%; height: 100%; position: relative; transform-style: preserve-3d;
+    transform: rotateX(-16deg) rotateY(var(--ty)) rotateX(var(--ax)) rotateY(var(--ay)); }
+  .cube.tumble { animation: tumble var(--dur) cubic-bezier(.2,.65,.3,1); }
+  @keyframes tumble { from { transform: rotateX(-16deg) rotateY(var(--ty)) rotateX(var(--fx)) rotateY(var(--fy)); } }
+  .face { position: absolute; inset: 0; background: linear-gradient(145deg, #ffffff, #e9e9e9); border-radius: 16%;
+    display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 13%; box-shadow: inset 0 0 0 1px #cfcfcf; backface-visibility: hidden; }
+  .face i { width: 74%; height: 74%; border-radius: 50%; margin: auto; }
+  .face i.on { background: radial-gradient(circle at 35% 35%, #5a5a5a, #101010); }
+  .f1 i.on { background: radial-gradient(circle at 35% 35%, #ff8a80, #c62828); width: 95%; height: 95%; }
+  .f1 { transform: translateZ(calc(var(--d) / 2)); } .f6 { transform: rotateY(180deg) translateZ(calc(var(--d) / 2)); }
+  .f2 { transform: rotateY(90deg) translateZ(calc(var(--d) / 2)); } .f5 { transform: rotateY(-90deg) translateZ(calc(var(--d) / 2)); }
+  .f3 { transform: rotateX(90deg) translateZ(calc(var(--d) / 2)); } .f4 { transform: rotateX(-90deg) translateZ(calc(var(--d) / 2)); }
+
+  .center { position: relative; overflow: hidden; }
+  .center > * { position: relative; z-index: 1; }
+  .center > .skyline { position: absolute; z-index: 0; left: 0; bottom: 0; width: 100%; height: 26%; }
+  .center > .sun { position: absolute; z-index: 0; right: 9%; top: 8%; width: 14%; aspect-ratio: 1; border-radius: 50%;
+    background: radial-gradient(circle, #fff3c4, #ffd36b 60%, rgba(255,211,107,0) 72%); animation: sunpulse 5s ease-in-out infinite; }
+  @keyframes sunpulse { 50% { transform: scale(1.08); } }
+  .cardpop { animation: flip .7s cubic-bezier(.2,.8,.3,1.15); }
+  @keyframes flip { from { transform: perspective(700px) rotateY(-170deg) scale(.5); opacity: 0; } }
+  .deed { display: flex; gap: .8em; align-items: center; background: #fff; border-radius: 12px; padding: .6em 1em; text-align: left;
+    box-shadow: 0 8px 20px rgba(0,0,0,.18); border-left: 10px solid var(--dc); animation: flip .6s cubic-bezier(.2,.8,.3,1.15); }
+  .deed svg { width: 4.6em; height: 4.6em; flex: none; } .deed b { font: 1.35em 'Lilita One', sans-serif; display: block; color: var(--ink); }
+  #fx { position: fixed; inset: 0; pointer-events: none; z-index: 45; }
+  .float { position: fixed; transform: translate(-50%, -50%); font: 24px 'Lilita One', sans-serif; white-space: nowrap;
+    text-shadow: 0 2px 0 rgba(0,0,0,.35), 0 0 8px rgba(255,255,255,.6); animation: rise 1.5s ease-out forwards; }
+  .float.up { color: #23b552; } .float.down { color: #ff4a3d; }
+  @keyframes rise { 0% { opacity: 0; transform: translate(-50%, -20%) scale(.5); } 15% { opacity: 1; transform: translate(-50%, -70%) scale(1.2); }
+    100% { opacity: 0; transform: translate(-50%, -260%) scale(1); } }
+  .coin { position: fixed; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fff6b0, #f4b63f 55%, #b8841c); box-shadow: 0 1px 3px rgba(0,0,0,.45); }
+  .hd .hero { width: 130px; height: 130px; display: block; margin: 0 auto 6px; padding: 10px; border-radius: 50%;
+    background: radial-gradient(circle, #e8f6ff, #a9dcff); box-shadow: 0 6px 16px rgba(0,0,0,.25); }
+</style>
+<style>
+  .bank { position: absolute !important; left: 5%; top: 5%; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    font: 1em 'Lilita One', sans-serif; color: #7a5a12; letter-spacing: .04em; }
+  .bank svg { width: 3.4em; height: 3.4em; filter: drop-shadow(0 3px 4px rgba(0,0,0,.2)); }
+  .wallet { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 6px 4px; min-height: 0;
+    background: rgba(255,255,255,.6); border-radius: 8px; box-shadow: inset 0 0 0 1px #e4dbc3; font-weight: 400; text-align: left; }
+  .wallet:hover { box-shadow: inset 0 0 0 2px var(--gold); }
+  .wn { position: relative; display: inline-flex; align-items: center; }
+  .wn .note { width: 44px; height: 22px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.3)); }
+  .wn .coin2 { width: 22px; height: 22px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.3)); }
+  .wn b { position: absolute; right: -7px; top: -8px; background: var(--felt); color: #fff; font: 700 10px/1 Inter, sans-serif;
+    padding: 3px 4px; border-radius: 8px; }
+  .wn.stack .note { box-shadow: none; }
+  .wn.stack::before, .wn.stack::after { content: ""; position: absolute; inset: 0; border-radius: 3px; background: var(--nc); opacity: .55; z-index: -1; }
+  .wn.stack::before { transform: translate(3px, -3px) rotate(4deg); } .wn.stack::after { transform: translate(-2px, -2px) rotate(-5deg); }
+  .flyer { position: fixed; width: 76px; height: 38px; margin: -19px 0 0 -38px; z-index: 46; display: flex; align-items: center; justify-content: center; }
+  .flyer svg { width: 100%; height: 100%; filter: drop-shadow(0 4px 6px rgba(0,0,0,.35)); }
+  .flyer .coin2 { width: 28px; height: 28px; }
+  .wgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .wcell { background: #fff; border-radius: 10px; padding: 10px; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+  .wcell svg.note { width: 100%; height: auto; } .wcell svg.coin2 { width: 64px; height: 64px; }
+  .wcell div { margin-top: 6px; font-weight: 600; }
+  .wtotal { font: 30px 'Lilita One', sans-serif; color: var(--felt); text-align: center; }
+  .who { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .rename { min-height: 28px; padding: 3px 8px; font-size: 12px; background: #fff; color: var(--felt); box-shadow: inset 0 0 0 1px #cfd8d3; border-radius: 7px; }
+  .cpuname { padding: 10px; border-radius: 8px; background: #efe9d8; font-weight: 600; color: #4a5752; }
+  .cpuname small { font-weight: 500; color: var(--muted); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="shine" x1="0" x2="1" y1="0" y2=".3">
+    <stop offset="0" stop-color="#fff" stop-opacity=".65"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/>
+    <stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>
+  <radialGradient id="cGold" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff6c2"/><stop offset=".45" stop-color="#f4c443"/><stop offset="1" stop-color="#a8741a"/></radialGradient>
+  <radialGradient id="cSilver" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#cfd5dc"/><stop offset="1" stop-color="#7d8792"/></radialGradient>
+  <linearGradient id="nSheen" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".08"/></linearGradient>
+</defs></svg>
+<div id="fx"></div>
+
+<style>
+  .wrap { display: flex; flex-wrap: wrap; gap: 22px; justify-content: center; align-items: flex-start; padding: 20px 10px 40px; }
+  .board {
+    width: var(--b); height: var(--b); display: grid; position: relative;
+    grid-template-columns: 1.55fr repeat(9, 1fr) 1.55fr; grid-template-rows: 1.55fr repeat(9, 1fr) 1.55fr;
+    gap: 2px; padding: 2px; background: var(--line); border-radius: 10px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.45), 0 0 0 6px #fbf6e9, 0 0 0 9px #c9b98f;
+    font-size: calc(var(--b) * .0135); user-select: none;
+  }
+  .cell { background: var(--cream); position: relative; display: flex; overflow: hidden; cursor: default; }
+  .cell.prop { cursor: pointer; }
+  .cell.prop:hover { filter: brightness(1.05); }
+  .cell.b { flex-direction: column; } .cell.t { flex-direction: column-reverse; }
+  .cell.l { flex-direction: row-reverse; } .cell.r { flex-direction: row; }
+  .band { flex: 0 0 22%; display: flex; align-items: center; justify-content: center; gap: 2px; flex-wrap: wrap; padding: 1px; }
+  .cell.l .band, .cell.r .band { flex-direction: column; }
+  .info { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2px; line-height: 1.1; }
+  .nm { font-weight: 700; font-size: 1em; }
+  .pr { color: var(--muted); font-size: .92em; margin-top: 2px; }
+  .ico { width: 2.6em; height: 2.6em; }
+  .house { width: .9em; height: .9em; background: #2fbf5d; border: 1px solid #0d5a26; border-radius: 2px; }
+  .hotel { width: 1.9em; height: 1em; background: #e8443a; border: 1px solid #7a120c; border-radius: 2px; }
+  .own { position: absolute; background: var(--oc); }
+  .cell.b .own { left: 0; right: 0; bottom: 0; height: 9%; } .cell.t .own { left: 0; right: 0; top: 0; height: 9%; }
+  .cell.l .own { top: 0; bottom: 0; left: 0; width: 6%; }   .cell.r .own { top: 0; bottom: 0; right: 0; width: 6%; }
+  .mort::after { content: "MORTGAGED"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: repeating-linear-gradient(45deg, rgba(255,255,255,.75) 0 6px, rgba(200,200,200,.75) 6px 12px);
+    font-weight: 800; font-size: .8em; color: #555; letter-spacing: .02em; }
+  .tokens { position: absolute; inset: 0; opacity: .95; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; pointer-events: none; z-index: 3; }
+  .tok {
+    width: calc(var(--b) * .033); height: calc(var(--b) * .033); border-radius: 50%; background: var(--tc);
+    border: 2px solid #fff; box-shadow: 0 2px 5px rgba(0,0,0,.5); color: #fff; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; font-size: calc(var(--b) * .016);
+  }
+  .tok.now { animation: bob .9s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-15%); } }
+  .corner { flex-direction: column; align-items: center; justify-content: center; text-align: center; font-weight: 800; padding: 4px; }
+  .corner .big { font: 1.9em/1 'Lilita One', sans-serif; }
+  .corner small { font-weight: 600; color: var(--muted); font-size: .85em; }
+  .c-start { background: linear-gradient(135deg, #fff3d6, #ffe0a3); }
+  .c-jail { background: repeating-linear-gradient(90deg, #f7ead0 0 14%, #4b4b4b 14% 17%); }
+  .c-jail .big { background: #f7ead0; padding: 2px 6px; border-radius: 4px; }
+  .c-rest { background: linear-gradient(135deg, #e2f4ff, #bfe3fa); }
+  .c-gojail { background: linear-gradient(135deg, #ffe1dc, #ffb9ae); }
+  .cell.last { box-shadow: inset 0 0 0 3px var(--gold); }
+</style>
+
+<style>
+  .center {
+    grid-area: 2 / 2 / 11 / 11; background: radial-gradient(circle at 50% 35%, #f3fbf6, #d8ece1);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2em; padding: 4%; text-align: center;
+    font-size: calc(var(--b) * .019);
+  }
+  .logo { font: calc(var(--b) * .085)/.95 'Lilita One', sans-serif; color: var(--accent); transform: rotate(-4deg);
+          text-shadow: 0 4px 0 #a92a22, 0 8px 18px rgba(0,0,0,.25); letter-spacing: .01em; }
+  .logo span { color: var(--felt); text-shadow: 0 4px 0 #082a22, 0 8px 18px rgba(0,0,0,.25); }
+  .turn { font-weight: 700; font-size: 1.2em; display: flex; align-items: center; gap: .5em; }
+  .turn .tok { position: static; }
+  .dice { display: flex; gap: 1em; }
+  .die {
+    width: calc(var(--b) * .085); height: calc(var(--b) * .085); background: #fff; border-radius: 18%;
+    box-shadow: inset 0 -4px 0 #d9d9d9, 0 6px 14px rgba(0,0,0,.25); display: grid;
+    grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 12%;
+  }
+  .die i { width: 70%; height: 70%; border-radius: 50%; margin: auto; }
+  .die i.on { background: #1d2a26; }
+  .die.spin { animation: spin .12s linear infinite; }
+  @keyframes spin { 50% { transform: rotate(12deg) scale(1.05); } }
+  .actions { display: flex; gap: .6em; flex-wrap: wrap; justify-content: center; }
+  .actions button { font-size: max(14px, .95em); }
+  .msg { min-height: 2.6em; max-width: 34em; font-weight: 500; color: #24423a; }
+  .cardpop {
+    background: #fff; border-radius: 12px; padding: .9em 1.2em; max-width: 26em; box-shadow: 0 8px 20px rgba(0,0,0,.2);
+    border-top: 8px solid var(--cc); animation: pop .25s ease-out;
+  }
+  .cardpop b { display: block; font: 1.15em 'Lilita One', sans-serif; color: var(--cc); margin-bottom: .2em; }
+  @keyframes pop { from { transform: scale(.7); opacity: 0; } }
+</style>
+
+<div class="wrap">
+  <div class="board" id="board"></div>
+
+  <style>
+    .side { width: min(94vw, 340px); display: flex; flex-direction: column; gap: 14px; }
+    .panel { background: var(--cream); border-radius: 14px; padding: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+    .panel h2 { margin: 0 0 10px; font: 22px/1.1 'Lilita One', sans-serif; color: var(--felt); }
+    .pl { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; padding: 10px; border-radius: 10px; border: 2px solid transparent; }
+    .pl + .pl { margin-top: 6px; }
+    .pl.now { border-color: var(--gold); background: #fff8e4; }
+    .pl.out { opacity: .45; }
+    .pl .tok { width: 30px; height: 30px; font-size: 14px; }
+    .pl .who { font-weight: 700; } .pl .who small { font-weight: 500; color: var(--muted); }
+    .pl .cash { font: 20px 'Lilita One', sans-serif; color: var(--felt); }
+    .chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 3px; }
+    .chip { width: 14px; height: 18px; border-radius: 3px; background: var(--gc); border: 1px solid rgba(0,0,0,.25); cursor: pointer; padding: 0; min-height: 0; }
+    .chip.m { opacity: .35; }
+    .tag { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+    .log { max-height: 260px; overflow-y: auto; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+    .log div { padding: 4px 8px; border-radius: 6px; background: #fff; }
+    .log div:first-child { background: #fff3c8; font-weight: 600; }
+    .row { display: flex; gap: 8px; } .row button { flex: 1; font-size: 14px; padding: 10px 6px; white-space: nowrap; }
+  </style>
+  <div class="side">
+    <div class="panel"><h2>Players</h2><div id="players"></div></div>
+    <div class="panel"><h2>Game log</h2><div class="log" id="log"></div></div>
+    <div class="row">
+      <button class="btn-alt" id="newBtn">New game</button>
+      <button class="btn-alt" id="endBtn">End game</button>
+      <button class="btn-alt" id="speedBtn">Fast mode</button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .modal { position: fixed; inset: 0; background: rgba(5, 25, 20, .7); display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+  .modal.show { display: flex; }
+  .box { background: var(--cream); border-radius: 16px; width: min(420px, 100%); max-height: 92vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .box .hd { padding: 16px 18px; color: #fff; font: 26px/1.1 'Lilita One', sans-serif; background: var(--hc, var(--felt)); border-radius: 16px 16px 0 0; text-align: center; }
+  .box .hd small { display: block; font: 600 13px Inter, sans-serif; opacity: .9; margin-top: 4px; }
+  .box .bd { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+  .rent { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .rent td { padding: 5px 4px; border-bottom: 1px solid #e6dfcc; } .rent td:last-child { text-align: right; font-weight: 600; }
+  .rent tr.hi td { background: #fff3c8; }
+  .setrow { display: grid; grid-template-columns: 30px 1fr 130px; gap: 8px; align-items: center; }
+  .setrow input, .setrow select, .box select { font: 16px Inter, sans-serif; padding: 10px; border-radius: 8px; border: 2px solid #d5ccb3; background: #fff; min-height: 44px; width: 100%; }
+  .rank { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #fff; border-radius: 10px; }
+  .rank:first-child { background: #fff3c8; font-weight: 700; }
+  .note { font-size: 13px; color: var(--muted); }
+</style>
+<div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
+
+<script>
+{
+// ================= BOARD DATA =================
+const GROUPS = {
+  brown: { c: '#8a5a33', house: 50 },  sky: { c: '#6cc3ec', house: 50 },
+  pink: { c: '#d5458e', house: 100 },  orange: { c: '#f08b2c', house: 100 },
+  red: { c: '#dd3a35', house: 150 },   yellow: { c: '#efc531', house: 150 },
+  green: { c: '#2b9a57', house: 200 }, navy: { c: '#27479b', house: 200 },
+};
+const B = [
+  { t: 'start', n: 'Start' },
+  { t: 'city', n: 'Cairo', g: 'brown', p: 60, r: [2, 10, 30, 90, 160, 250] },
+  { t: 'treasure', n: 'Treasure' },
+  { t: 'city', n: 'Nairobi', g: 'brown', p: 60, r: [4, 20, 60, 180, 320, 450] },
+  { t: 'tax', n: 'Income Tax', amt: 200 },
+  { t: 'air', n: 'North Airport', p: 200 },
+  { t: 'city', n: 'Lima', g: 'sky', p: 100, r: [6, 30, 90, 270, 400, 550] },
+  { t: 'chance', n: 'Chance' },
+  { t: 'city', n: 'Bogotá', g: 'sky', p: 100, r: [6, 30, 90, 270, 400, 550] },
+  { t: 'city', n: 'Santiago', g: 'sky', p: 120, r: [8, 40, 100, 300, 450, 600] },
+  { t: 'jail', n: 'Jail' },
+  { t: 'city', n: 'Mumbai', g: 'pink', p: 140, r: [10, 50, 150, 450, 625, 750] },
+  { t: 'util', n: 'Power Co.', p: 150 },
+  { t: 'city', n: 'Delhi', g: 'pink', p: 140, r: [10, 50, 150, 450, 625, 750] },
+  { t: 'city', n: 'Bangalore', g: 'pink', p: 160, r: [12, 60, 180, 500, 700, 900] },
+  { t: 'air', n: 'East Airport', p: 200 },
+  { t: 'city', n: 'Bangkok', g: 'orange', p: 180, r: [14, 70, 200, 550, 750, 950] },
+  { t: 'treasure', n: 'Treasure' },
+  { t: 'city', n: 'Jakarta', g: 'orange', p: 180, r: [14, 70, 200, 550, 750, 950] },
+  { t: 'city', n: 'Manila', g: 'orange', p: 200, r: [16, 80, 220, 600, 800, 1000] },
+  { t: 'rest', n: 'Rest House' },
+  { t: 'city', n: 'Istanbul', g: 'red', p: 220, r: [18, 90, 250, 700, 875, 1050] },
+  { t: 'chance', n: 'Chance' },
+  { t: 'city', n: 'Athens', g: 'red', p: 220, r: [18, 90, 250, 700, 875, 1050] },
+  { t: 'city', n: 'Rome', g: 'red', p: 240, r: [20, 100, 300, 750, 925, 1100] },
+  { t: 'air', n: 'South Airport', p: 200 },
+  { t: 'city', n: 'Madrid', g: 'yellow', p: 260, r: [22, 110, 330, 800, 975, 1150] },
+  { t: 'city', n: 'Berlin', g: 'yellow', p: 260, r: [22, 110, 330, 800, 975, 1150] },
+  { t: 'util', n: 'Water Works', p: 150 },
+  { t: 'city', n: 'Amsterdam', g: 'yellow', p: 280, r: [24, 120, 360, 850, 1025, 1200] },
+  { t: 'gojail', n: 'Go to Jail' },
+  { t: 'city', n: 'Sydney', g: 'green', p: 300, r: [26, 130, 390, 900, 1100, 1275] },
+  { t: 'city', n: 'Toronto', g: 'green', p: 300, r: [26, 130, 390, 900, 1100, 1275] },
+  { t: 'treasure', n: 'Treasure' },
+  { t: 'city', n: 'Seoul', g: 'green', p: 320, r: [28, 150, 450, 1000, 1200, 1400] },
+  { t: 'air', n: 'West Airport', p: 200 },
+  { t: 'chance', n: 'Chance' },
+  { t: 'city', n: 'Tokyo', g: 'navy', p: 350, r: [35, 175, 500, 1100, 1300, 1500] },
+  { t: 'tax', n: 'Luxury Tax', amt: 100 },
+  { t: 'city', n: 'New York', g: 'navy', p: 400, r: [50, 200, 600, 1400, 1700, 2000] },
+];
+const BUYABLE = new Set(['city', 'air', 'util']);
+const PLAYER_COLORS = ['#e8443a', '#2f7fd8', '#22a05a', '#9b4dd6'];
+const START_CASH = 1500, PASS_START = 200, JAIL_FINE = 50;
+
+const PIC = {
+  air: '<path fill="#dfe6ee" stroke="#33414d" stroke-width=".8" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/><path fill="#e8443a" d="M10 14.5h3V16h-3z"/>',
+  power: '<path fill="#f4b63f" stroke="#7a5200" stroke-width="1" d="M13 2 4 14h6l-1 8 9-12h-6z"/>',
+  water: '<path fill="#3aa0e8" stroke="#145a8a" stroke-width="1" d="M12 2s-7 8-7 13a7 7 0 0 0 14 0c0-5-7-13-7-13z"/><ellipse cx="9.5" cy="14" rx="1.6" ry="3" fill="#fff" opacity=".6"/>',
+};
+// Hand-drawn landmarks for each city (viewBox 40 x 40)
+const LM = {
+  'Cairo': '<circle cx="31" cy="10" r="5" fill="#f6c343"/><path d="M2 36 L15 14 L28 36Z" fill="#e0ad4f"/><path d="M15 14 L28 36 H20Z" fill="#b9832c"/><path d="M20 36 L30 20 L39 36Z" fill="#e8bd66"/><path d="M30 20 L39 36 H34Z" fill="#c08e3a"/><path d="M0 37 H40" stroke="#c9a25a" stroke-width="3"/>',
+  'Nairobi': '<circle cx="28" cy="13" r="7" fill="#f39c34"/><path d="M19 37 L20 21 L22 21 L22 37Z" fill="#6b4423"/><path d="M5 21 Q20 11 35 21 Q20 25 5 21Z" fill="#3f8a3a"/><path d="M0 37 H40" stroke="#c9a25a" stroke-width="3"/>',
+  'Lima': '<path d="M0 37 L12 17 L20 27 L28 12 L40 37Z" fill="#7d8b99"/><path d="M28 12 L31.5 19 L24.5 19Z" fill="#fff"/><rect x="7" y="26" width="12" height="11" fill="#f1e2b8"/><path d="M7 26 L13 20 L19 26Z" fill="#c0392b"/><rect x="11.5" y="30" width="3" height="7" fill="#7a5a2a"/>',
+  'Bogotá': '<path d="M0 38 L20 11 L40 38Z" fill="#4f8a4b"/><path d="M20 11 L40 38 H28Z" fill="#3d7239"/><rect x="16" y="6" width="8" height="7" fill="#fff" stroke="#555" stroke-width=".8"/><path d="M15 7 L20 2 L25 7Z" fill="#c0392b"/>',
+  'Santiago': '<path d="M0 38 L13 12 L22 26 L30 9 L40 38Z" fill="#8193a8"/><path d="M13 12 L17 20 L9 20Z M30 9 L34 17 L26 17Z" fill="#fff"/><rect x="19" y="15" width="5" height="23" fill="#2c3e50"/><path d="M19 15 L21.5 9 L24 15Z" fill="#2c3e50"/><g fill="#9fd3ff"><rect x="20" y="18" width="3" height="1.5"/><rect x="20" y="23" width="3" height="1.5"/><rect x="20" y="28" width="3" height="1.5"/></g>',
+  'Mumbai': '<rect x="6" y="14" width="28" height="23" fill="#e8c98d"/><path d="M15 37 V26 A5 5 0 0 1 25 26 V37Z" fill="#7a5a2a"/><circle cx="9" cy="13" r="3.2" fill="#d9b06a"/><circle cx="31" cy="13" r="3.2" fill="#d9b06a"/><path d="M14 14 Q20 5 26 14Z" fill="#d9b06a"/><path d="M0 38 H40" stroke="#3aa0e8" stroke-width="3"/>',
+  'Delhi': '<rect x="9" y="10" width="22" height="27" fill="#d98c5f"/><path d="M15 37 V22 A5 5 0 0 1 25 22 V37Z" fill="#6e3b22"/><rect x="7" y="7" width="26" height="4" fill="#b8693d"/><rect x="12" y="4" width="16" height="3" fill="#b8693d"/><path d="M0 38 H40" stroke="#6aa84f" stroke-width="3"/>',
+  'Bangalore': '<rect x="4" y="20" width="32" height="17" fill="#f0ead6"/><path d="M12 20 Q20 6 28 20Z" fill="#a9bfa1"/><rect x="19" y="5" width="2" height="5" fill="#a9bfa1"/><g fill="#a5b0aa"><rect x="7" y="24" width="3" height="13"/><rect x="13" y="24" width="3" height="13"/><rect x="24" y="24" width="3" height="13"/><rect x="30" y="24" width="3" height="13"/></g><path d="M0 38 H40" stroke="#6aa84f" stroke-width="3"/>',
+  'Bangkok': '<path d="M20 2 L23 14 L26 22 L30 30 L33 37 H7 L10 30 L14 22 L17 14Z" fill="#e7b53c"/><path d="M20 2 L23 14 L26 22 L30 30 L33 37 H20Z" fill="#cf9a26"/><path d="M10 30 H30 M14 22 H26 M17 14 H23" stroke="#a8761a" stroke-width="1.5"/><rect x="5" y="36" width="30" height="2.5" fill="#a8761a"/>',
+  'Jakarta': '<rect x="18" y="10" width="4" height="22" fill="#f7f7f7" stroke="#999" stroke-width=".6"/><path d="M20 2.5 Q24.5 7 20 10.5 Q15.5 7 20 2.5Z" fill="#f4b63f"/><path d="M7 32 H33 L30 37.5 H10Z" fill="#dcdcdc" stroke="#999" stroke-width=".6"/>',
+  'Manila': '<circle cx="25" cy="28" r="9" fill="#f08b2c"/><rect x="0" y="28" width="40" height="12" fill="#2f7fd8"/><path d="M2 31.5 H38 M6 34.5 H34" stroke="#8fcaf5" stroke-width="1"/><path d="M9 38 Q11 25 13 16" stroke="#6b4423" stroke-width="2.2" fill="none"/><path d="M13 16 Q6 14 3 19 M13 16 Q20 13 22 18 M13 16 Q12 9 7 9 M13 16 Q17 9 21 10" stroke="#2b9a57" stroke-width="2.6" fill="none" stroke-linecap="round"/>',
+  'Istanbul': '<path d="M8 37 V26 H32 V37Z" fill="#c9cfd6"/><path d="M11 26 A9 9 0 0 1 29 26Z" fill="#9fb0c2"/><rect x="19.3" y="12" width="1.4" height="5" fill="#9fb0c2"/><rect x="3.5" y="10" width="3" height="27" fill="#d6dbe1"/><path d="M3.5 10 L5 3 L6.5 10Z" fill="#7d8fa3"/><rect x="33.5" y="10" width="3" height="27" fill="#d6dbe1"/><path d="M33.5 10 L35 3 L36.5 10Z" fill="#7d8fa3"/><path d="M13 37 V31 a2 2 0 0 1 4 0 V37 M23 37 V31 a2 2 0 0 1 4 0 V37" fill="#6d7f93"/>',
+  'Athens': '<path d="M4 15 L20 7 L36 15Z" fill="#efe8d2" stroke="#a89f84" stroke-width=".8"/><rect x="4" y="15" width="32" height="3" fill="#d8cfb3"/><g fill="#f6f0dc" stroke="#a89f84" stroke-width=".6"><rect x="6" y="18" width="3" height="15"/><rect x="12" y="18" width="3" height="15"/><rect x="18.5" y="18" width="3" height="15"/><rect x="25" y="18" width="3" height="15"/><rect x="31" y="18" width="3" height="15"/></g><rect x="3" y="33" width="34" height="4" fill="#d8cfb3"/>',
+  'Rome': '<path d="M3 37 V14 Q20 8 37 14 V37Z" fill="#d9a066"/><path d="M3 14 Q20 8 37 14 V17 Q20 11 3 17Z" fill="#c48a50"/><g fill="#8a5a33"><path d="M6 23 a2 2.5 0 0 1 4 0 v3 h-4z M12 23 a2 2.5 0 0 1 4 0 v3 h-4z M18 23 a2 2.5 0 0 1 4 0 v3 h-4z M24 23 a2 2.5 0 0 1 4 0 v3 h-4z M30 23 a2 2.5 0 0 1 4 0 v3 h-4z"/><path d="M6 32 a2 2.5 0 0 1 4 0 v5 h-4z M12 32 a2 2.5 0 0 1 4 0 v5 h-4z M18 32 a2 2.5 0 0 1 4 0 v5 h-4z M24 32 a2 2.5 0 0 1 4 0 v5 h-4z M30 32 a2 2.5 0 0 1 4 0 v5 h-4z"/></g>',
+  'Madrid': '<rect x="4" y="14" width="32" height="23" fill="#e9dcc3"/><rect x="2" y="11" width="36" height="4" fill="#cdb48a"/><path d="M16 11 Q20 4 24 11Z" fill="#cdb48a"/><g fill="#6b5a3a"><path d="M8 37 V25 a2.5 2.5 0 0 1 5 0 V37z M17.5 37 V24 a2.5 2.5 0 0 1 5 0 V37z M27 37 V25 a2.5 2.5 0 0 1 5 0 V37z"/></g>',
+  'Berlin': '<rect x="3" y="11" width="34" height="5" fill="#c2b28f"/><path d="M14 11 V6 H26 V11Z" fill="#4f7a5a"/><path d="M17 6 L19 3 L21 6 M21 6 L23 3 L25 6" stroke="#4f7a5a" stroke-width="1.4" fill="none"/><g fill="#ddd0ad"><rect x="4" y="16" width="3" height="21"/><rect x="11" y="16" width="3" height="21"/><rect x="18.5" y="16" width="3" height="21"/><rect x="26" y="16" width="3" height="21"/><rect x="33" y="16" width="3" height="21"/></g>',
+  'Amsterdam': '<g stroke="#5a3a1a" stroke-width=".6"><path d="M2 33 V16 L7 10 L12 16 V33Z" fill="#c0392b"/><path d="M12 33 V13 L17 7 L22 13 V33Z" fill="#e8c98d"/><path d="M22 33 V17 L26 12 L30 17 V33Z" fill="#2c6e8f"/><path d="M30 33 V14 L34 9 L38 14 V33Z" fill="#8a5a33"/></g><g fill="#fff"><rect x="5" y="19" width="4" height="3"/><rect x="15" y="16" width="4" height="3"/><rect x="24" y="20" width="4" height="3"/><rect x="32" y="17" width="4" height="3"/><rect x="5" y="25" width="4" height="3"/><rect x="15" y="23" width="4" height="3"/><rect x="24" y="26" width="4" height="3"/><rect x="32" y="24" width="4" height="3"/></g><path d="M0 34 Q5 32 10 34 T20 34 T30 34 T40 34 V40 H0Z" fill="#3aa0e8"/>',
+  'Sydney': '<path d="M2 32 Q8 13 16 32Z" fill="#fbfbf6" stroke="#9aa6aa" stroke-width=".7"/><path d="M10 32 Q18 8 26 32Z" fill="#fff" stroke="#9aa6aa" stroke-width=".7"/><path d="M20 32 Q28 15 36 32Z" fill="#fbfbf6" stroke="#9aa6aa" stroke-width=".7"/><rect x="1" y="32" width="38" height="3" fill="#c9b08a"/><path d="M0 36 Q5 34 10 36 T20 36 T30 36 T40 36 V40 H0Z" fill="#2f7fd8"/>',
+  'Toronto': '<g fill="#b4bcc4"><rect x="2" y="26" width="8" height="11"/><rect x="26" y="22" width="6" height="15"/><rect x="33" y="28" width="5" height="9"/></g><rect x="18.5" y="7" width="3" height="30" fill="#8f99a3"/><ellipse cx="20" cy="17" rx="5.5" ry="3" fill="#6d7780"/><rect x="19.5" y="1" width="1" height="6" fill="#6d7780"/><path d="M0 37.5 H40" stroke="#3aa0e8" stroke-width="2"/>',
+  'Seoul': '<path d="M2 16 Q20 7 38 16 L34 18 H6Z" fill="#2b6e5e"/><rect x="8" y="18" width="24" height="3" fill="#c0392b"/><g fill="#8a3a2a"><rect x="9" y="21" width="3" height="9"/><rect x="28" y="21" width="3" height="9"/></g><rect x="5" y="30" width="30" height="7" fill="#a3a393"/><path d="M15 37 V32 a5 4 0 0 1 10 0 V37z" fill="#4a3a2a"/>',
+  'Tokyo': '<circle cx="31" cy="10" r="5" fill="#e8443a"/><path d="M0 37 L20 9 L40 37Z" fill="#6c86a8"/><path d="M20 9 L40 37 H30Z" fill="#5a7396"/><path d="M20 9 L26 17 L23 16 L20 19 L17 16 L14 17Z" fill="#fff"/>',
+  'New York': '<g fill="#c7ccd2"><rect x="2" y="22" width="10" height="15"/><rect x="28" y="17" width="10" height="20"/></g><rect x="15" y="11" width="10" height="26" fill="#9aa2ab"/><rect x="17" y="6" width="6" height="5" fill="#8d949c"/><rect x="19.4" y="0" width="1.2" height="6" fill="#8d949c"/><g fill="#f4d03f"><rect x="17" y="15" width="2" height="2"/><rect x="21" y="19" width="2" height="2"/><rect x="17" y="25" width="2" height="2"/><rect x="21" y="30" width="2" height="2"/><rect x="5" y="26" width="2" height="2"/><rect x="31" y="22" width="2" height="2"/><rect x="33" y="29" width="2" height="2"/></g>',
+};
+function picHTML(i, cls = 'lm') {
+  const s = B[i];
+  if (s.t === 'city') return `<svg class="${cls}" viewBox="0 0 40 40" aria-hidden="true">${LM[s.n]}</svg>`;
+  const key = s.t === 'air' ? 'air' : s.n.startsWith('Power') ? 'power' : 'water';
+  return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${PIC[key]}</svg>`;
+}
+const PAWN = '<circle cx="20" cy="11" r="8"/><path d="M13.5 24 Q15 33 9 40 H31 Q25 33 26.5 24Z"/><ellipse cx="20" cy="22.5" rx="9.5" ry="3.2"/><rect x="6" y="39" width="28" height="6.5" rx="3"/>';
+const pawnSVG = (p, cls = '') => `<svg class="pawn ${cls}" data-pid="${p.id}" viewBox="0 0 40 50" aria-hidden="true">` +
+  `<ellipse cx="20" cy="47" rx="13" ry="2.8" fill="rgba(0,0,0,.35)"/><g fill="${p.color}" stroke="rgba(0,0,0,.5)" stroke-width="1.1">${PAWN}</g>` +
+  `<g fill="url(#shine)">${PAWN}</g><text x="20" y="37.5" text-anchor="middle" font-family="Inter,sans-serif" font-weight="800" font-size="8.5" fill="#fff">${esc((p.name[0] || '?').toUpperCase())}</text></svg>`;
+const SKYLINE = (() => {
+  let x = 0, out = '', seed = 11;
+  const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  while (x < 400) {
+    const w = 14 + rnd() * 22, h = 18 + rnd() * 52;
+    out += `<rect x="${x.toFixed(1)}" y="${(80 - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="#b5d7c4"/>`;
+    for (let wy = 80 - h + 5; wy < 76; wy += 7) for (let wx = x + 3; wx < x + w - 4; wx += 6)
+      if (rnd() > .45) out += `<rect x="${wx.toFixed(1)}" y="${wy.toFixed(1)}" width="2.5" height="3" fill="#e6f3eb"/>`;
+    x += w + 1.5;
+  }
+  return `<svg class="skyline" viewBox="0 0 400 80" preserveAspectRatio="none" aria-hidden="true">${out}</svg>`;
+})();
+
+// ---------- Game money: banknotes and coins ----------
+const DENOMS = [500, 100, 50, 20, 10, 5, 1];
+const NOTE_STYLE = {
+  500: { bg: '#e7b9e4', ink: '#5e1f63', light: '#f6e1f4', word: 'FIVE HUNDRED' },
+  100: { bg: '#f7c79c', ink: '#7a3a0a', light: '#fde7d2', word: 'ONE HUNDRED' },
+  50:  { bg: '#a9cdf5', ink: '#1d4677', light: '#dcebfb', word: 'FIFTY' },
+  20:  { bg: '#b6e2a4', ink: '#255c1d', light: '#e0f3d8', word: 'TWENTY' },
+  10:  { bg: '#fbe48a', ink: '#6f5300', light: '#fdf3c9', word: 'TEN' },
+};
+function noteSVG(d, cls = 'note') {
+  const c = NOTE_STYLE[d], waves = [14, 22, 38, 46].map((y) => `<path d="M6 ${y} Q 20 ${y - 6} 34 ${y} T 62 ${y} T 90 ${y} T 114 ${y}" stroke="${c.ink}" stroke-width=".6" fill="none" opacity=".22"/>`).join('');
+  return `<svg class="${cls}" viewBox="0 0 120 60" aria-hidden="true" style="--nc:${c.bg}">` +
+    `<rect x="1" y="1" width="118" height="58" rx="4" fill="${c.bg}" stroke="${c.ink}" stroke-width="1.6"/>` +
+    `<rect x="5.5" y="5.5" width="109" height="49" rx="2.5" fill="none" stroke="${c.ink}" stroke-width=".9" stroke-dasharray="2.5 1.5" opacity=".7"/>${waves}` +
+    `<ellipse cx="60" cy="30" rx="19" ry="17" fill="${c.light}" stroke="${c.ink}" stroke-width="1.2"/>` +
+    `<path d="M47 37 h4 v-7 h3 v7 h3 v-11 h4 v11 h3 v-5 h3 v5 h3 v-8 h3 v8 h3" fill="none" stroke="${c.ink}" stroke-width="1" opacity=".35"/>` +
+    `<text x="60" y="36" text-anchor="middle" font-family="Lilita One, sans-serif" font-size="${d >= 100 ? 15 : 18}" fill="${c.ink}">${d}</text>` +
+    `<text x="60" y="13.5" text-anchor="middle" font-family="Inter, sans-serif" font-weight="800" font-size="5.6" letter-spacing=".8" fill="${c.ink}">CITY TYCOON BANK</text>` +
+    `<text x="60" y="52" text-anchor="middle" font-family="Inter, sans-serif" font-weight="700" font-size="5" letter-spacing=".6" fill="${c.ink}">${c.word} DOLLARS</text>` +
+    `<text x="10" y="18" font-family="Lilita One, sans-serif" font-size="11" fill="${c.ink}">${d}</text>` +
+    `<text x="110" y="50" text-anchor="end" font-family="Lilita One, sans-serif" font-size="11" fill="${c.ink}">${d}</text>` +
+    `<circle cx="100" cy="17" r="6" fill="none" stroke="${c.ink}" stroke-width=".8" opacity=".5"/><text x="100" y="19.5" text-anchor="middle" font-family="Inter, sans-serif" font-weight="800" font-size="6" fill="${c.ink}" opacity=".6">$</text>` +
+    `<rect x="1" y="1" width="118" height="58" rx="4" fill="url(#nSheen)"/></svg>`;
+}
+function coinSVG(d, cls = 'coin2') {
+  const gold = d === 5, edge = gold ? '#8a5a10' : '#5d6670';
+  return `<svg class="${cls}" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18.5" fill="url(#${gold ? 'cGold' : 'cSilver'})" stroke="${edge}" stroke-width="1.4"/>` +
+    `<circle cx="20" cy="20" r="14.5" fill="none" stroke="${edge}" stroke-width=".8" stroke-dasharray="1.6 1.2" opacity=".7"/>` +
+    `<text x="20" y="25.5" text-anchor="middle" font-family="Lilita One, sans-serif" font-size="15" fill="${edge}">$${d}</text></svg>`;
+}
+const moneySVG = (d, cls) => (d >= 10 ? noteSVG(d, cls || 'note') : coinSVG(d, cls || 'coin2'));
+// Splits cash into a realistic mix of notes and coins (Everyone's $1,500 becomes the classic starting bundle).
+function walletOf(cash) {
+  const keep = { 1: 5, 5: 5, 10: 5, 20: 6, 50: 2, 100: 2 }, w = {};
+  let rem = cash;
+  for (const d of [1, 5, 10, 20, 50, 100]) { const n = Math.min(keep[d], Math.floor((rem * 0.4) / d)); w[d] = n; rem -= n * d; }
+  for (const d of DENOMS) { const n = Math.floor(rem / d); w[d] = (w[d] || 0) + n; rem -= n * d; }
+  return w;
+}
+function greedy(amount) {
+  const out = [];
+  for (const d of DENOMS) while (amount >= d && out.length < 9) { out.push(d); amount -= d; }
+  return out;
+}
+const BANK_SVG = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M3 14 L20 4 L37 14Z" fill="#f4c443" stroke="#8a5a10" stroke-width="1.2"/><rect x="4" y="14" width="32" height="3" fill="#e2ad2e" stroke="#8a5a10" stroke-width=".8"/>' +
+  '<g fill="#fdf3d6" stroke="#8a5a10" stroke-width=".8"><rect x="7" y="17" width="4" height="15"/><rect x="14" y="17" width="4" height="15"/><rect x="22" y="17" width="4" height="15"/><rect x="29" y="17" width="4" height="15"/></g>' +
+  '<rect x="3" y="32" width="34" height="4" fill="#e2ad2e" stroke="#8a5a10" stroke-width=".8"/><text x="20" y="13" text-anchor="middle" font-family="Inter,sans-serif" font-weight="800" font-size="7" fill="#8a5a10">$</text></svg>';
+
+const ICONS = {
+  air: '<svg class="ico" viewBox="0 0 24 24"><path fill="#1d2a26" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>',
+  power: '<svg class="ico" viewBox="0 0 24 24"><path fill="#f4b63f" stroke="#7a5200" stroke-width="1" d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>',
+  water: '<svg class="ico" viewBox="0 0 24 24"><path fill="#3aa0e8" stroke="#145a8a" stroke-width="1" d="M12 2s-7 8-7 13a7 7 0 0 0 14 0c0-5-7-13-7-13z"/></svg>',
+  chance: '<svg class="ico" viewBox="0 0 24 24"><text x="12" y="19" text-anchor="middle" font-family="Lilita One, sans-serif" font-size="20" fill="#f08b2c">?</text></svg>',
+  treasure: '<svg class="ico" viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="11" rx="2" fill="#b7742b" stroke="#5a3510"/><path d="M3 11a9 5 0 0 1 18 0" fill="#d18d3b" stroke="#5a3510"/><rect x="10" y="12" width="4" height="4" fill="#f4d03f" stroke="#5a3510"/></svg>',
+  tax: '<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#f4d03f" stroke="#8a6d00"/><text x="12" y="16.5" text-anchor="middle" font-family="Inter, sans-serif" font-weight="800" font-size="12" fill="#6b5200">$</text></svg>',
+};
+
+// ================= GAME STATE =================
+let SPEED = 1;
+let S = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (n) => '$' + n.toLocaleString();
+const sleep = (ms) => new Promise((res, rej) => { const g = S.gen; setTimeout(() => (g === S.gen ? res() : rej('stale')), ms * SPEED); });
+const run = (fn) => Promise.resolve().then(fn).catch((e) => { if (e !== 'stale') console.error(e); });
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+const curP = () => S.players[S.cur];
+const active = () => S.players.filter((p) => !p.bankrupt);
+const others = (p) => active().filter((o) => o !== p);
+const owned = (pid) => B.map((_, i) => i).filter((i) => S.props[i] && S.props[i].owner === pid);
+const groupOf = (g) => B.map((_, i) => i).filter((i) => B[i].g === g);
+const ownsGroup = (pid, g) => groupOf(g).every((i) => S.props[i].owner === pid);
+const houseCost = (i) => GROUPS[B[i].g].house;
+const unmortCost = (i) => Math.ceil(B[i].p / 2 * 1.1);
+
+function log(msg) { S.log.unshift(msg); if (S.log.length > 80) S.log.pop(); }
+
+function newState(setup) {
+  const gen = S ? S.gen + 1 : 1;
+  S = {
+    gen, cur: 0, phase: 'roll', busy: false, extraRoll: false, doubles: 0, dice: [3, 4], spinning: false,
+    lastLanded: -1, card: null, msg: '', log: [], resolve: null, hop: -1, tumble: false, snap: null, fx: { pop: {}, sold: {} },
+    players: setup.map((s, i) => ({ id: i, name: s.name, human: s.human, color: PLAYER_COLORS[i], cash: START_CASH,
+      pos: 0, inJail: false, jailTurns: 0, jailCards: 0, bankrupt: false })),
+    props: B.map((s) => (BUYABLE.has(s.t) ? { owner: null, houses: 0, mortgaged: false } : null)),
+    decks: { chance: shuffle([...CHANCE]), treasure: shuffle([...TREASURE]) },
+  };
+}
+
+// ================= RENT =================
+function rentFor(i) {
+  const s = B[i], st = S.props[i];
+  if (!st || st.owner === null || st.mortgaged) return 0;
+  if (s.t === 'city') {
+    if (st.houses > 0) return s.r[st.houses];
+    return ownsGroup(st.owner, s.g) ? s.r[0] * 2 : s.r[0];
+  }
+  const sameType = B.map((_, j) => j).filter((j) => B[j].t === s.t && S.props[j].owner === st.owner).length;
+  if (s.t === 'air') return 25 * 2 ** (sameType - 1);
+  return (S.dice[0] + S.dice[1]) * (sameType === 2 ? 10 : 4);
+}
+
+// ================= MONEY =================
+function gain(p, amt) { p.cash += amt; }
+
+function raiseFunds(p, need) {
+  while (p.cash < need) {
+    const withHouses = owned(p.id).filter((i) => S.props[i].houses > 0).sort((a, b) => S.props[b].houses - S.props[a].houses);
+    if (withHouses.length) {
+      const i = withHouses[0]; S.props[i].houses--; p.cash += houseCost(i) / 2;
+      log(`${p.name} sells a building on ${B[i].n} to raise money.`); continue;
+    }
+    const canMort = owned(p.id).filter((i) => !S.props[i].mortgaged).sort((a, b) => B[a].p - B[b].p);
+    if (canMort.length) {
+      const i = canMort[0]; S.props[i].mortgaged = true; p.cash += B[i].p / 2;
+      log(`${p.name} mortgages ${B[i].n} to raise money.`); continue;
+    }
+    break;
+  }
+}
+
+// Returns false if the player went bankrupt.
+async function pay(p, amt, to) {
+  if (amt <= 0 || p.bankrupt) return true;
+  if (p.cash < amt) raiseFunds(p, amt);
+  if (p.cash < amt) { goBankrupt(p, to); render(); return false; }
+  p.cash -= amt; if (to) to.cash += amt;
+  render();
+  return true;
+}
+
+function goBankrupt(p, to) {
+  log(`${p.name} is bankrupt${to ? ' and hands everything to ' + to.name : ''}!`);
+  for (const i of owned(p.id)) {
+    const st = S.props[i]; st.houses = 0;
+    if (to) st.owner = to.id; else { st.owner = null; st.mortgaged = false; }
+  }
+  if (to) { to.cash += p.cash; to.jailCards += p.jailCards; }
+  p.cash = 0; p.jailCards = 0; p.bankrupt = true; p.inJail = false;
+}
+
+// ================= BUILDING =================
+function canBuild(pid, i) {
+  const s = B[i], st = S.props[i];
+  if (s.t !== 'city' || st.owner !== pid || st.houses >= 5) return false;
+  const grp = groupOf(s.g);
+  if (!ownsGroup(pid, s.g) || grp.some((j) => S.props[j].mortgaged)) return false;
+  return st.houses === Math.min(...grp.map((j) => S.props[j].houses)) && S.players[pid].cash >= houseCost(i);
+}
+function canSell(pid, i) {
+  const s = B[i], st = S.props[i];
+  if (s.t !== 'city' || st.owner !== pid || st.houses === 0) return false;
+  return st.houses === Math.max(...groupOf(s.g).map((j) => S.props[j].houses));
+}
+function canMortgage(pid, i) {
+  const s = B[i], st = S.props[i];
+  return st.owner === pid && !st.mortgaged && (s.t !== 'city' || groupOf(s.g).every((j) => S.props[j].houses === 0));
+}
+const canUnmortgage = (pid, i) => S.props[i].owner === pid && S.props[i].mortgaged && S.players[pid].cash >= unmortCost(i);
+
+function build(p, i) { p.cash -= houseCost(i); S.props[i].houses++; log(`${p.name} builds ${S.props[i].houses === 5 ? 'a hotel' : 'a house'} on ${B[i].n}.`); }
+function sellHouse(p, i) { S.props[i].houses--; p.cash += houseCost(i) / 2; log(`${p.name} sells a building on ${B[i].n}.`); }
+function mortgage(p, i) { S.props[i].mortgaged = true; p.cash += B[i].p / 2; log(`${p.name} mortgages ${B[i].n} for ${money(B[i].p / 2)}.`); }
+function unmortgage(p, i) { p.cash -= unmortCost(i); S.props[i].mortgaged = false; log(`${p.name} pays off the mortgage on ${B[i].n}.`); }
+
+// ================= CARDS =================
+async function moveTo(p, target) { await moveSteps(p, (target - p.pos + 40) % 40); await land(p); }
+const nextOfType = (pos, t) => { for (let k = 1; k <= 40; k++) if (B[(pos + k) % 40].t === t) return (pos + k) % 40; return pos; };
+const repairs = (p, h, hotel) => owned(p.id).reduce((sum, i) => sum + (S.props[i].houses === 5 ? hotel : S.props[i].houses * h), 0);
+
+const CHANCE = [
+  { txt: 'Advance to Start. Collect $200.', fn: (p) => moveTo(p, 0) },
+  { txt: 'Fly to Rome. If you pass Start, collect $200.', fn: (p) => moveTo(p, 24) },
+  { txt: 'Take a trip to New York.', fn: (p) => moveTo(p, 39) },
+  { txt: 'Head to Mumbai. If you pass Start, collect $200.', fn: (p) => moveTo(p, 11) },
+  { txt: 'Go to the nearest airport.', fn: (p) => moveTo(p, nextOfType(p.pos, 'air')) },
+  { txt: 'Go back 3 spaces.', fn: async (p) => { p.pos = (p.pos + 37) % 40; render(); await sleep(300); await land(p); } },
+  { txt: 'Go to Jail. Do not pass Start.', fn: (p) => sendToJail(p) },
+  { txt: 'Your shares pay a dividend. Collect $50.', fn: (p) => gain(p, 50) },
+  { txt: 'Get Out of Jail Free. Keep this card until you need it.', fn: (p) => { p.jailCards++; } },
+  { txt: 'Speeding fine. Pay $15.', fn: (p) => pay(p, 15, null) },
+  { txt: 'Building repairs: pay $25 per house and $100 per hotel.', fn: (p) => pay(p, repairs(p, 25, 100), null) },
+  { txt: 'You were elected club chairman. Pay each player $50.', fn: async (p) => { for (const o of others(p)) if (!(await pay(p, 50, o))) break; } },
+  { txt: 'Your business loan matures. Collect $150.', fn: (p) => gain(p, 150) },
+];
+const TREASURE = [
+  { txt: 'Advance to Start. Collect $200.', fn: (p) => moveTo(p, 0) },
+  { txt: 'Bank error in your favour. Collect $200.', fn: (p) => gain(p, 200) },
+  { txt: "Doctor's fee. Pay $50.", fn: (p) => pay(p, 50, null) },
+  { txt: 'You sell some stock. Collect $50.', fn: (p) => gain(p, 50) },
+  { txt: 'Get Out of Jail Free. Keep this card until you need it.', fn: (p) => { p.jailCards++; } },
+  { txt: 'Go to Jail. Do not pass Start.', fn: (p) => sendToJail(p) },
+  { txt: 'Holiday fund matures. Collect $100.', fn: (p) => gain(p, 100) },
+  { txt: 'Tax refund. Collect $20.', fn: (p) => gain(p, 20) },
+  { txt: "It's your birthday! Collect $10 from every player.", fn: async (p) => { for (const o of others(p)) await pay(o, 10, p); } },
+  { txt: 'Life insurance pays out. Collect $100.', fn: (p) => gain(p, 100) },
+  { txt: 'Hospital bill. Pay $100.', fn: (p) => pay(p, 100, null) },
+  { txt: 'Street repairs: pay $40 per house and $115 per hotel.', fn: (p) => pay(p, repairs(p, 40, 115), null) },
+  { txt: 'You inherit $100.', fn: (p) => gain(p, 100) },
+];
+
+async function drawCard(p, type) {
+  if (!S.decks[type].length) S.decks[type] = shuffle([...(type === 'chance' ? CHANCE : TREASURE)]);
+  const card = S.decks[type].pop();
+  S.card = { type, txt: card.txt };
+  log(`${p.name} draws ${type === 'chance' ? 'Chance' : 'Treasure'}: ${card.txt}`);
+  render();
+  await sleep(1400);
+  S.card = null;
+  await card.fn(p);
+  render();
+}
+
+// ================= MOVEMENT =================
+function sendToJail(p) {
+  p.pos = 10; p.inJail = true; p.jailTurns = 0; S.extraRoll = false;
+  log(`${p.name} goes to Jail!`); render();
+}
+
+async function moveSteps(p, n) {
+  for (let k = 0; k < n; k++) {
+    p.pos = (p.pos + 1) % 40;
+    if (p.pos === 0) { p.cash += PASS_START; log(`${p.name} passes Start and collects ${money(PASS_START)}.`); }
+    S.hop = p.id;
+    render();
+    await sleep(170);
+  }
+  S.hop = -1;
+  S.lastLanded = p.pos;
+}
+
+async function decideBuy(p, i) {
+  const s = B[i];
+  if (p.cash < s.p) { log(`${p.name} can't afford ${s.n} (${money(s.p)}).`); return false; }
+  if (p.human) {
+    S.phase = 'buy'; render();
+    return new Promise((res) => { S.resolve = res; });
+  }
+  await sleep(500);
+  const completes = s.g && groupOf(s.g).every((j) => j === i || S.props[j].owner === p.id);
+  return p.cash - s.p >= 120 || (completes && p.cash >= s.p);
+}
+
+async function land(p) {
+  const i = p.pos, s = B[i];
+  S.lastLanded = i;
+  render();
+  if (BUYABLE.has(s.t)) {
+    const st = S.props[i];
+    if (st.owner === null) {
+      const yes = await decideBuy(p, i);
+      S.phase = 'moving';
+      if (yes) { p.cash -= s.p; st.owner = p.id; log(`${p.name} buys ${s.n} for ${money(s.p)}.`); }
+      else if (p.cash >= s.p) log(`${p.name} decides not to buy ${s.n}.`);
+    } else if (st.owner !== p.id) {
+      const owner = S.players[st.owner];
+      if (st.mortgaged) log(`${s.n} is mortgaged, so no rent is due.`);
+      else { const rent = rentFor(i); log(`${p.name} pays ${money(rent)} rent to ${owner.name} for ${s.n}.`); await pay(p, rent, owner); }
+    }
+  } else if (s.t === 'tax') { log(`${p.name} pays ${s.n} of ${money(s.amt)}.`); await pay(p, s.amt, null); }
+  else if (s.t === 'chance' || s.t === 'treasure') await drawCard(p, s.t);
+  else if (s.t === 'gojail') sendToJail(p);
+  else if (s.t === 'rest') log(`${p.name} relaxes at the Rest House.`);
+  render();
+}
+
+// ================= TURN FLOW =================
+async function rollDice() {
+  S.dice = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
+  S.tumble = true; render(); S.tumble = false;
+  await sleep(950);
+  return S.dice;
+}
+
+async function doRoll() {
+  if (S.busy || !['roll', 'jail'].includes(S.phase)) return;
+  S.busy = true; S.phase = 'moving';
+  const p = curP();
+  const [a, b] = await rollDice();
+  const dbl = a === b, sum = a + b;
+  log(`${p.name} rolls ${a} + ${b} = ${sum}${dbl ? ' (doubles!)' : ''}.`);
+  S.extraRoll = false;
+  if (p.inJail) {
+    if (dbl) { p.inJail = false; log(`${p.name} rolls doubles and leaves Jail.`); await moveSteps(p, sum); await land(p); }
+    else {
+      p.jailTurns++;
+      if (p.jailTurns >= 3) {
+        log(`${p.name} must pay ${money(JAIL_FINE)} after 3 turns in Jail.`);
+        if (await pay(p, JAIL_FINE, null)) { p.inJail = false; await moveSteps(p, sum); await land(p); }
+      } else log(`${p.name} stays in Jail.`);
+    }
+  } else {
+    if (dbl) S.doubles++;
+    if (dbl && S.doubles === 3) { log(`Three doubles in a row!`); sendToJail(p); }
+    else { await moveSteps(p, sum); await land(p); S.extraRoll = dbl && !p.inJail && !p.bankrupt; }
+  }
+  afterAction();
+}
+
+function afterAction() {
+  S.busy = false;
+  if (active().length <= 1) return gameOver();
+  const p = curP();
+  if (p.bankrupt) return endTurn();
+  if (S.extraRoll) { S.extraRoll = false; S.phase = 'roll'; S.msg = `Doubles! ${p.name} rolls again.`; }
+  else { S.phase = 'end'; S.msg = p.human ? 'Build on your cities if you like, then end your turn.' : ''; }
+  render();
+  if (!p.human) run(aiStep);
+}
+
+function endTurn() {
+  if (S.phase === 'over') return;
+  if (active().length <= 1) return gameOver();
+  do { S.cur = (S.cur + 1) % S.players.length; } while (curP().bankrupt);
+  S.doubles = 0; S.extraRoll = false; S.busy = false;
+  const p = curP();
+  S.phase = p.inJail ? 'jail' : 'roll';
+  S.msg = p.inJail ? `${p.name} is in Jail. Pay ${money(JAIL_FINE)}, use a card, or try for doubles.` : '';
+  log(`— ${p.name}'s turn —`);
+  render();
+  if (!p.human) run(aiStep);
+}
+
+function payJail() {
+  const p = curP();
+  if (S.phase !== 'jail' || p.cash < JAIL_FINE) return;
+  p.cash -= JAIL_FINE; p.inJail = false; p.jailTurns = 0; S.phase = 'roll'; S.msg = '';
+  log(`${p.name} pays ${money(JAIL_FINE)} to leave Jail.`); render();
+}
+function useJailCard() {
+  const p = curP();
+  if (S.phase !== 'jail' || !p.jailCards) return;
+  p.jailCards--; p.inJail = false; p.jailTurns = 0; S.phase = 'roll'; S.msg = '';
+  log(`${p.name} uses a Get Out of Jail Free card.`); render();
+}
+
+// ================= COMPUTER PLAYERS =================
+function aiManage(p) {
+  for (const i of owned(p.id)) if (S.props[i].mortgaged && p.cash - unmortCost(i) > 500) unmortgage(p, i);
+  for (let guard = 0; guard < 60; guard++) {
+    const opts = owned(p.id).filter((i) => canBuild(p.id, i) && p.cash - houseCost(i) >= 200);
+    if (!opts.length) break;
+    opts.sort((a, b) => S.props[a].houses - S.props[b].houses || B[b].p - B[a].p);
+    build(p, opts[0]);
+  }
+}
+
+async function aiStep() {
+  const p = curP();
+  if (p.human || S.phase === 'over' || S.busy) return;
+  await sleep(650);
+  if (S.phase === 'jail') {
+    const unowned = S.props.filter((st) => st && st.owner === null).length;
+    if (p.jailCards) useJailCard();
+    else if (p.cash >= JAIL_FINE + 100 && (unowned > 8 || p.cash > 900)) payJail();
+    await sleep(300);
+    await doRoll();
+  } else if (S.phase === 'roll') await doRoll();
+  else if (S.phase === 'end') { aiManage(p); render(); await sleep(400); endTurn(); }
+}
+
+// ================= EFFECTS =================
+function floatAt(el, text, cls) {
+  if (!el || SPEED === 0) return;
+  const r = el.getBoundingClientRect(), d = document.createElement('div');
+  d.className = 'float ' + cls; d.textContent = text;
+  d.style.left = r.left + r.width / 2 + 'px'; d.style.top = r.top + r.height / 2 + 'px';
+  $('fx').appendChild(d); setTimeout(() => d.remove(), 1600);
+}
+function fxCoins(from, to) {
+  if (SPEED === 0) return;
+  const a = document.querySelector(`.pl[data-pid="${from.id}"] .cash`), b = document.querySelector(`.pl[data-pid="${to.id}"] .cash`);
+  if (!a || !b) return;
+  const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(), dx = rb.left - ra.left, dy = rb.top - ra.top;
+  for (let k = 0; k < 7; k++) {
+    const c = document.createElement('div');
+    c.className = 'coin'; c.style.left = ra.left + ra.width / 2 + 'px'; c.style.top = ra.top + ra.height / 2 + 'px';
+    $('fx').appendChild(c);
+    const anim = c.animate([
+      { transform: 'translate(0,0) scale(.4)', opacity: 0 },
+      { transform: `translate(${dx * .5 + 40}px, ${dy * .5 - 50}px) scale(1.15)`, opacity: 1, offset: .5 },
+      { transform: `translate(${dx}px, ${dy}px) scale(.85)`, opacity: 1, offset: .9 },
+      { transform: `translate(${dx}px, ${dy}px) scale(.4)`, opacity: 0 },
+    ], { duration: 900, delay: k * 80, easing: 'ease-in-out', fill: 'both' });
+    anim.onfinish = () => c.remove();
+  }
+}
+function fxMoney(fromEl, toEl, amount) {
+  if (SPEED === 0 || !fromEl || !toEl || amount <= 0) return;
+  const ra = fromEl.getBoundingClientRect(), rb = toEl.getBoundingClientRect();
+  const x0 = ra.left + ra.width / 2, y0 = ra.top + ra.height / 2, dx = rb.left + rb.width / 2 - x0, dy = rb.top + rb.height / 2 - y0;
+  greedy(amount).forEach((d, k) => {
+    const el = document.createElement('div');
+    el.className = 'flyer'; el.innerHTML = moneySVG(d);
+    el.style.left = x0 + 'px'; el.style.top = y0 + 'px';
+    $('fx').appendChild(el);
+    const rot = (Math.random() - 0.5) * 70, lift = -50 - Math.random() * 50, side = (Math.random() - 0.5) * 60;
+    const a = el.animate([
+      { transform: `translate(0px, 0px) rotate(${rot}deg) scale(.4)`, opacity: 0 },
+      { transform: `translate(${dx * 0.5 + side}px, ${dy * 0.5 + lift}px) rotate(${-rot}deg) scale(1.1)`, opacity: 1, offset: 0.5 },
+      { transform: `translate(${dx}px, ${dy}px) rotate(${rot / 3}deg) scale(.8)`, opacity: 1, offset: 0.88 },
+      { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(.45)`, opacity: 0 },
+    ], { duration: 1050, delay: k * 85, easing: 'ease-in-out', fill: 'both' });
+    a.onfinish = () => el.remove();
+  });
+}
+function confetti() {
+  if (SPEED === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = document.createElement('canvas');
+  c.width = innerWidth; c.height = innerHeight; c.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:70';
+  document.body.appendChild(c);
+  const ctx = c.getContext('2d'), cols = ['#e8443a', '#f4b63f', '#2fbf5d', '#2f7fd8', '#9b4dd6', '#ffffff'];
+  const parts = [...Array(200)].map(() => ({ x: Math.random() * c.width, y: -20 - Math.random() * c.height * .6, vx: (Math.random() - .5) * 3,
+    vy: 2 + Math.random() * 3, r: Math.random() * 6.28, vr: (Math.random() - .5) * .3, w: 6 + Math.random() * 6, h: 9 + Math.random() * 8, c: cols[Math.random() * cols.length | 0] }));
+  const t0 = performance.now();
+  const frame = (t) => {
+    ctx.clearRect(0, 0, c.width, c.height);
+    for (const p of parts) {
+      p.x += p.vx + Math.sin((t + p.r * 400) / 300); p.y += p.vy; p.r += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore();
+    }
+    if (t - t0 < 5000) requestAnimationFrame(frame); else c.remove();
+  };
+  requestAnimationFrame(frame);
+}
+
+// ================= GAME OVER =================
+const worth = (p) => p.cash + owned(p.id).reduce((s, i) => s + (S.props[i].mortgaged ? B[i].p / 2 : B[i].p) +
+  (B[i].t === 'city' ? S.props[i].houses * houseCost(i) : 0), 0);
+
+function gameOver() {
+  S.phase = 'over'; S.busy = false;
+  const ranked = [...S.players].sort((a, b) => (a.bankrupt - b.bankrupt) || worth(b) - worth(a));
+  const w = ranked[0];
+  log(`${w.name} wins the game!`);
+  render();
+  confetti();
+  openModal(`<div class="hd" style="--hc:${w.color}">${esc(w.name)} wins!<small>The richest tycoon on the board</small></div>
+    <div class="bd">${ranked.map((p, k) => `<div class="rank"><span>${k + 1}. ${esc(p.name)}</span><span>${p.bankrupt ? 'Bankrupt' : money(worth(p))}</span></div>`).join('')}
+    <p class="note">Ranked by total worth: cash, plus property and building values.</p>
+    <button class="btn-main" data-act="setup">Play again</button></div>`);
+}
+
+// ================= RENDERING =================
+function cellPos(i) {
+  if (i <= 10) return [11, 11 - i];
+  if (i <= 20) return [11 - (i - 10), 1];
+  if (i <= 30) return [1, 1 + (i - 20)];
+  return [1 + (i - 30), 11];
+}
+const side = (i) => (i % 10 === 0 ? 'corner' : i < 10 ? 'b' : i < 20 ? 'l' : i < 30 ? 't' : 'r');
+const pips = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+const ROT = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
+const faceHTML = (v) => `<div class="face f${v}">${[...Array(9)].map((_, k) => `<i class="${pips[v].includes(k) ? 'on' : ''}"></i>`).join('')}</div>`;
+function dieHTML(v, k) {
+  const [ax, ay] = ROT[v], dur = (0.9 * Math.max(SPEED, 0.35)).toFixed(2) + 's';
+  const vars = `--ty:${k ? 20 : -20}deg;--ax:${ax}deg;--ay:${ay}deg;--fx:${ax + (k ? 720 : -720)}deg;--fy:${ay + (k ? 450 : -630)}deg;--dur:${dur}`;
+  return `<div class="die3 ${S.tumble ? 'drop' : ''}" style="--dur:${dur}"><div class="cube ${S.tumble ? 'tumble' : ''}" style="${vars}">${[1, 2, 3, 4, 5, 6].map(faceHTML).join('')}</div></div>`;
+}
+const tokHTML = (p, now) => pawnSVG(p, (now ? 'now' : '') + (S.hop === p.id ? ' hop' : ''));
+
+function cellHTML(i) {
+  const s = B[i], st = S.props[i], [row, col] = cellPos(i), sd = side(i);
+  const toks = S.players.filter((p) => !p.bankrupt && p.pos === i).map((p) => tokHTML(p, p === curP() && S.phase !== 'over')).join('');
+  const style = `grid-row:${row};grid-column:${col}`;
+  const last = i === S.lastLanded ? ' last' : '';
+  if (sd === 'corner') {
+    const c = {
+      start: ['c-start', '<div class="big">START</div><small>Collect $200<br>when you pass</small><div style="font-size:2em;color:#e8443a">←</div>'],
+      jail: ['c-jail', '<div class="big">JAIL</div><small style="background:#f7ead0;padding:0 4px;border-radius:3px">Just visiting</small>'],
+      rest: ['c-rest', '<div class="big">REST<br>HOUSE</div><small>Free stop</small>'],
+      gojail: ['c-gojail', '<div class="big">GO TO<br>JAIL</div><small>Do not pass Start</small>'],
+    }[s.t];
+    return `<div class="cell corner ${c[0]}${last}" style="${style}">${c[1]}${last ? '<div class="pulse"></div>' : ''}<div class="tokens">${toks}</div></div>`;
+  }
+  let band = '', info = '';
+  if (s.t === 'city') {
+    const h = st.houses, popAge = S.fx.pop[i] ? Date.now() - S.fx.pop[i] : 1e9;
+    const anim = (last) => (last && popAge < 600 ? ` new" style="animation-delay:-${popAge}ms` : '');
+    const bldg = h === 5 ? `<span class="hotel${anim(true)}"></span>` : [...Array(h)].map((_, k) => `<span class="house${anim(k === h - 1)}"></span>`).join('');
+    band = `<div class="band" style="background:${GROUPS[s.g].c}">${bldg}</div>`;
+    info = `${picHTML(i)}<div class="nm">${s.n}</div><div class="pr">${money(s.p)}</div>`;
+  } else if (s.t === 'air' || s.t === 'util') info = `${picHTML(i, 'ico')}<div class="nm">${s.n}</div><div class="pr">${money(s.p)}</div>`;
+  else if (s.t === 'tax') info = `${ICONS.tax}<div class="nm">${s.n}</div><div class="pr">Pay ${money(s.amt)}</div>`;
+  else info = `${ICONS[s.t]}<div class="nm">${s.n}</div>`;
+  const own = st && st.owner !== null ? `<div class="own" style="--oc:${S.players[st.owner].color}"></div>` : '';
+  const soldAge = S.fx.sold[i] ? Date.now() - S.fx.sold[i] : 1e9;
+  const stamp = st && st.owner !== null && soldAge < 1600 ? `<div class="stamp" style="--sc:${S.players[st.owner].color};animation-delay:-${soldAge}ms">SOLD</div>` : '';
+  const cls = `cell ${sd}${st ? ' prop' : ''}${st && st.mortgaged ? ' mort' : ''}${last}`;
+  return `<div class="${cls}" data-i="${i}" style="${style}">${band}<div class="info">${info}</div>${own}${stamp}${last ? '<div class="pulse"></div>' : ''}<div class="tokens">${toks}</div></div>`;
+}
+
+function centerHTML() {
+  const p = curP(), mine = p.human && !S.busy;
+  let actions = '', deed = '';
+  if (S.phase === 'over') actions = `<button class="btn-main" data-act="setup">New game</button>`;
+  else if (!p.human) actions = `<span class="msg">${esc(p.name)} is playing…</span>`;
+  else if (S.phase === 'roll' && mine) actions = `<button class="btn-main" data-act="roll">Roll dice</button>`;
+  else if (S.phase === 'jail' && mine) actions =
+    `<button class="btn-gold" data-act="payjail" ${p.cash < JAIL_FINE ? 'disabled' : ''}>Pay ${money(JAIL_FINE)}</button>` +
+    (p.jailCards ? `<button class="btn-alt" data-act="card">Use free card</button>` : '') +
+    `<button class="btn-main" data-act="roll">Roll for doubles</button>`;
+  else if (S.phase === 'buy') {
+    const s = B[p.pos];
+    const rentTxt = s.t === 'city' ? 'Rent from ' + money(s.r[0]) : s.t === 'air' ? 'Rent from $25' : 'Rent 4× the dice';
+    deed = `<div class="deed" style="--dc:${s.g ? GROUPS[s.g].c : '#2d3b36'}">${picHTML(p.pos, '')}<div><b>${esc(s.n)}</b>Price ${money(s.p)} · ${rentTxt}</div></div>`;
+    actions = `<button class="btn-main" data-act="buy">Buy ${esc(s.n)} for ${money(s.p)}</button><button class="btn-alt" data-act="skip">Don't buy</button>`;
+  } else if (S.phase === 'end' && mine) actions = `<button class="btn-main" data-act="end">End turn ➜</button>`;
+  const card = S.card ? `<div class="cardpop" style="--cc:${S.card.type === 'chance' ? '#f08b2c' : '#b7742b'}"><b>${S.card.type === 'chance' ? 'Chance' : 'Treasure'}</b>${esc(S.card.txt)}</div>` : '';
+  return `<div class="sun"></div>${SKYLINE}<div class="bank">${BANK_SVG}BANK</div><div class="logo">City<br><span>Tycoon</span></div>
+    ${S.phase === 'over' ? '' : `<div class="turn">${tokHTML(p, false)} ${esc(p.name)}'s turn · ${money(p.cash)}</div>`}
+    <div class="dice">${dieHTML(S.dice[0])}${dieHTML(S.dice[1])}</div>
+    ${card}${deed}
+    <div class="actions">${actions}</div>
+    <div class="msg">${esc(S.msg || '')}</div>`;
+}
+
+function render() {
+  if (!S) return;
+  const now = Date.now();
+  if (S.snap) S.props.forEach((st, i) => {
+    if (!st) return;
+    const o = S.snap.props[i];
+    if (st.houses > o.h) S.fx.pop[i] = now;
+    if (st.owner !== null && st.owner !== o.o) S.fx.sold[i] = now;
+  });
+  let html = '';
+  for (let i = 0; i < 40; i++) html += cellHTML(i);
+  $('board').innerHTML = html + `<div class="center">${centerHTML()}</div>`;
+
+  $('players').innerHTML = S.players.map((p) => {
+    const chips = owned(p.id).map((i) => `<button class="chip ${S.props[i].mortgaged ? 'm' : ''}" data-i="${i}" title="${esc(B[i].n)}" aria-label="${esc(B[i].n)}" style="--gc:${B[i].g ? GROUPS[B[i].g].c : '#555'}"></button>`).join('');
+    const tags = [p.inJail && 'In Jail', p.jailCards && `${p.jailCards} free-from-jail card${p.jailCards > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
+    return `<div class="pl ${p === curP() && S.phase !== 'over' ? 'now' : ''} ${p.bankrupt ? 'out' : ''}" data-pid="${p.id}">
+      ${pawnSVG(p)}<div class="who">${esc(p.name)} <small>${p.human ? 'Player' : 'Computer'}</small>${p.human && !p.bankrupt ? `<button class="rename" data-act="rename" data-pid="${p.id}" aria-label="Rename ${esc(p.name)}">Rename</button>` : ''}</div>
+      <div class="cash">${p.bankrupt ? 'Bankrupt' : money(p.cash)}</div>
+      ${p.bankrupt ? '' : walletHTML(p)}
+      ${chips ? `<div class="chips">${chips}</div>` : ''}${tags ? `<div class="tag">${tags}</div>` : ''}</div>`;
+  }).join('');
+  $('log').innerHTML = S.log.slice(0, 40).map((m) => `<div>${esc(m)}</div>`).join('');
+  if (S.snap) {
+    const bank = document.querySelector('.center .bank');
+    const wal = (p) => document.querySelector(`.pl[data-pid="${p.id}"] .wallet`) || document.querySelector(`.pl[data-pid="${p.id}"] .cash`);
+    const deltas = S.players.map((p) => ({ p, d: p.cash - S.snap.cash[p.id] })).filter((x) => x.d);
+    for (const n of deltas.filter((x) => x.d < 0)) {
+      const m = deltas.find((x) => !x.used && x.d === -n.d);
+      if (m) { m.used = n.used = true; fxMoney(wal(n.p), wal(m.p), m.d); }
+    }
+    for (const x of deltas) if (!x.used) (x.d < 0 ? fxMoney(wal(x.p), bank, -x.d) : fxMoney(bank, wal(x.p), x.d));
+  }
+  if (S.snap) S.players.forEach((p) => {
+    const d = p.cash - S.snap.cash[p.id];
+    if (!d) return;
+    const txt = (d > 0 ? '+' : '−') + money(Math.abs(d)), cls = d > 0 ? 'up' : 'down';
+    floatAt(document.querySelector(`.pl[data-pid="${p.id}"] .cash`), txt, cls);
+    floatAt(document.querySelector(`.cell .pawn[data-pid="${p.id}"]`), txt, cls);
+  });
+  S.snap = { cash: S.players.map((p) => p.cash), props: S.props.map((st) => (st ? { h: st.houses, o: st.owner } : null)) };
+}
+
+function walletHTML(p) {
+  const w = walletOf(p.cash);
+  const items = DENOMS.filter((d) => w[d]).map((d) =>
+    `<span class="wn ${d >= 10 && w[d] > 1 ? 'stack' : ''}" style="--nc:${d >= 10 ? NOTE_STYLE[d].bg : 'transparent'}">${moneySVG(d)}${w[d] > 1 ? `<b>×${w[d]}</b>` : ''}</span>`).join('');
+  return `<button class="wallet" data-act="wallet" data-pid="${p.id}" aria-label="Open ${esc(p.name)}'s wallet">${items || '<span class="note">Wallet is empty</span>'}</button>`;
+}
+function showWallet(pid) {
+  const p = S.players[pid], w = walletOf(p.cash);
+  const cells = DENOMS.filter((d) => w[d]).map((d) =>
+    `<div class="wcell">${moneySVG(d)}<div>${w[d]} × ${money(d)} = ${money(w[d] * d)}</div></div>`).join('');
+  openModal(`<div class="hd" style="--hc:${p.color}">${esc(p.name)}'s wallet<small>Banknotes and coins from the City Tycoon Bank</small></div>
+    <div class="bd"><div class="wtotal">${money(p.cash)}</div><div class="wgrid">${cells || '<p class="note">No money left.</p>'}</div>
+    <button class="btn-alt" data-act="close">Close</button></div>`);
+}
+function showRename(pid) {
+  const p = S.players[pid];
+  openModal(`<div class="hd" style="--hc:${p.color}">Rename player</div><div class="bd">
+    <input id="renameInput" value="${esc(p.name)}" maxlength="14" aria-label="New name" style="font:16px Inter,sans-serif;padding:12px;border-radius:8px;border:2px solid #d5ccb3;min-height:44px">
+    <button class="btn-main" data-act="saveName" data-pid="${pid}">Save name</button><button class="btn-alt" data-act="close">Cancel</button></div>`);
+  const inp = $('renameInput'); inp.focus(); inp.select();
+  inp.onkeydown = (e) => { if (e.key === 'Enter') saveName(pid); };
+}
+function saveName(pid) {
+  const p = S.players[pid], v = $('renameInput').value.trim().slice(0, 14);
+  if (v && v !== p.name) { log(`${p.name} is now called ${v}.`); p.name = v; }
+  closeModal(); render();
+}
+
+// ================= PROPERTY CARD =================
+function showProperty(i) {
+  const s = B[i], st = S.props[i], owner = st.owner !== null ? S.players[st.owner] : null;
+  const color = s.g ? GROUPS[s.g].c : '#2d3b36';
+  let rows;
+  if (s.t === 'city') {
+    const labels = ['Rent', 'With 1 house', 'With 2 houses', 'With 3 houses', 'With 4 houses', 'With a hotel'];
+    rows = labels.map((l, k) => `<tr class="${owner && st.houses === k ? 'hi' : ''}"><td>${l}</td><td>${money(s.r[k])}</td></tr>`).join('') +
+      `<tr><td>Rent if you own the whole colour set</td><td>${money(s.r[0] * 2)}</td></tr><tr><td>Each house or hotel costs</td><td>${money(houseCost(i))}</td></tr>`;
+  } else if (s.t === 'air') rows = [1, 2, 3, 4].map((n) => `<tr><td>Owner has ${n} airport${n > 1 ? 's' : ''}</td><td>${money(25 * 2 ** (n - 1))}</td></tr>`).join('');
+  else rows = `<tr><td>Owner has 1 utility</td><td>4 × dice roll</td></tr><tr><td>Owner has both utilities</td><td>10 × dice roll</td></tr>`;
+  rows += `<tr><td>Mortgage value</td><td>${money(s.p / 2)}</td></tr>`;
+
+  const p = curP(), canAct = p.human && owner === p && !S.busy && ['roll', 'end', 'jail'].includes(S.phase);
+  let acts = '';
+  if (canAct) {
+    if (s.t === 'city') {
+      acts += `<button class="btn-main" data-act="build" data-i="${i}" ${canBuild(p.id, i) ? '' : 'disabled'}>Build ${st.houses >= 4 ? 'hotel' : 'house'} (${money(houseCost(i))})</button>`;
+      acts += `<button class="btn-alt" data-act="sell" data-i="${i}" ${canSell(p.id, i) ? '' : 'disabled'}>Sell a building (+${money(houseCost(i) / 2)})</button>`;
+    }
+    acts += st.mortgaged
+      ? `<button class="btn-gold" data-act="unmort" data-i="${i}" ${canUnmortgage(p.id, i) ? '' : 'disabled'}>Pay off mortgage (${money(unmortCost(i))})</button>`
+      : `<button class="btn-alt" data-act="mort" data-i="${i}" ${canMortgage(p.id, i) ? '' : 'disabled'}>Mortgage (+${money(s.p / 2)})</button>`;
+  }
+  let hint = '';
+  if (canAct && s.t === 'city' && !ownsGroup(p.id, s.g)) hint = 'Own every city of this colour to start building.';
+  else if (canAct && s.t === 'city' && !canBuild(p.id, i) && st.houses < 5) hint = 'Build evenly: every city in the set needs the same number of houses before adding more.';
+  const status = owner ? `Owned by <b>${esc(owner.name)}</b>${st.mortgaged ? ' · mortgaged' : ''}${st.houses ? ` · ${st.houses === 5 ? 'hotel' : st.houses + ' house' + (st.houses > 1 ? 's' : '')}` : ''}` : 'For sale from the bank';
+  openModal(`<div class="hd pic" style="--hc:${color}">${picHTML(i, 'hero')}${esc(s.n)}<small>Price ${money(s.p)}</small></div>
+    <div class="bd"><div>${status}</div><table class="rent">${rows}</table>
+    ${hint ? `<p class="note">${hint}</p>` : ''}${acts}<button class="btn-alt" data-act="close">Close</button></div>`);
+}
+
+// ================= SETUP =================
+const CPU_NAMES = ['Ava', 'Leo', 'Mia', 'Zed'];
+let setupPlayers = [
+  { name: 'Player 1', human: true }, { name: 'Leo', human: false }, { name: 'Mia', human: false }, { name: 'Zed', human: false },
+];
+let setupCount = 3;
+function showSetup() {
+  const rows = setupPlayers.slice(0, setupCount).map((sp, k) => `<div class="setrow">
+      <div class="tok" style="--tc:${PLAYER_COLORS[k]};width:28px;height:28px">${k + 1}</div>
+      ${sp.human
+        ? `<input id="pn${k}" value="${esc(sp.name)}" maxlength="14" placeholder="Type a name" aria-label="Player ${k + 1} name">`
+        : `<div class="cpuname">${CPU_NAMES[k]} <small>· computer</small></div>`}
+      <select id="pt${k}" aria-label="Player ${k + 1} type"><option value="h" ${sp.human ? 'selected' : ''}>Person</option><option value="c" ${sp.human ? '' : 'selected'}>Computer</option></select>
+    </div>`).join('');
+  openModal(`<div class="hd">City Tycoon<small>Buy cities, build hotels, bankrupt your rivals</small></div>
+    <div class="bd">
+      <label>Number of players <select id="pcount">${[2, 3, 4].map((n) => `<option ${n === setupCount ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      ${rows}
+      <p class="note">Type a name for each person playing. Everyone starts with ${money(START_CASH)} in banknotes and coins. Land on a city to buy it, own a whole colour set to build houses and hotels, and charge rent. The last player who isn't bankrupt wins.</p>
+      <button class="btn-main" data-act="start">Start game</button>
+    </div>`);
+  $('pcount').onchange = (e) => { saveSetup(); setupCount = +e.target.value; showSetup(); };
+  for (let k = 0; k < setupCount; k++) {
+    $('pt' + k).onchange = (e) => {
+      saveSetup();
+      const human = e.target.value === 'h';
+      setupPlayers[k] = { human, name: human ? `Player ${k + 1}` : CPU_NAMES[k] };
+      showSetup();
+      if (human) { $('pn' + k).focus(); $('pn' + k).select(); }
+    };
+  }
+  const first = document.querySelector('.setrow input');
+  if (first) { first.focus(); first.select(); }
+}
+function saveSetup() {
+  for (let k = 0; k < setupCount; k++) {
+    const n = $('pn' + k), t = $('pt' + k);
+    if (!t) continue;
+    const human = t.value === 'h';
+    setupPlayers[k] = { human, name: human ? ((n && n.value.trim()) || `Player ${k + 1}`) : CPU_NAMES[k] };
+  }
+}
+function startGame(fromForm = true) {
+  if (fromForm) saveSetup();
+  closeModal();
+  newState(setupPlayers.slice(0, setupCount));
+  log(`— ${curP().name}'s turn —`);
+  log('Welcome to City Tycoon! Everyone starts with ' + money(START_CASH) + '.');
+  render();
+  if (!curP().human) run(aiStep);
+}
+
+// ================= MODAL & EVENTS =================
+function openModal(html) { $('modalBox').innerHTML = html; $('modal').classList.add('show'); }
+function closeModal() { $('modal').classList.remove('show'); }
+
+document.addEventListener('click', (e) => {
+  const prop = e.target.closest('.cell.prop, .chip');
+  if (prop && S) return showProperty(+prop.dataset.i);
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const act = btn.dataset.act, i = +btn.dataset.i, p = S && curP();
+  switch (act) {
+    case 'start': return startGame();
+    case 'setup': closeModal(); return showSetup();
+    case 'close': return closeModal();
+    case 'roll': return run(doRoll);
+    case 'payjail': return payJail();
+    case 'card': return useJailCard();
+    case 'buy': case 'skip':
+      if (S.phase === 'buy' && S.resolve) { const r = S.resolve; S.resolve = null; S.phase = 'moving'; r(act === 'buy'); }
+      return;
+    case 'end': if (S.phase === 'end' && p.human && !S.busy) endTurn(); return;
+    case 'build': if (canBuild(p.id, i)) build(p, i); render(); return showProperty(i);
+    case 'sell': if (canSell(p.id, i)) sellHouse(p, i); render(); return showProperty(i);
+    case 'mort': if (canMortgage(p.id, i)) mortgage(p, i); render(); return showProperty(i);
+    case 'unmort': if (canUnmortgage(p.id, i)) unmortgage(p, i); render(); return showProperty(i);
+    case 'confirmEnd': closeModal(); return gameOver();
+    case 'wallet': return showWallet(+btn.dataset.pid);
+    case 'rename': return showRename(+btn.dataset.pid);
+    case 'saveName': return saveName(+btn.dataset.pid);
+  }
+});
+$('modal').addEventListener('click', (e) => { if (e.target === $('modal') && S) closeModal(); });
+$('newBtn').onclick = () => { if (S) S.gen++; showSetup(); };
+$('endBtn').onclick = () => {
+  if (!S || S.phase === 'over') return;
+  openModal(`<div class="hd">End the game?<small>The richest player wins</small></div><div class="bd">
+    <button class="btn-main" data-act="confirmEnd">Yes, end and show results</button><button class="btn-alt" data-act="close">Keep playing</button></div>`);
+};
+$('speedBtn').onclick = () => {
+  SPEED = SPEED === 1 ? 0.4 : 1;
+  $('speedBtn').textContent = SPEED === 1 ? 'Fast mode' : 'Normal speed';
+};
+
+// Testing hook: lets an automated test run all-computer games quickly.
+window.__tycoon = { get S() { return S; }, setSpeed: (v) => { SPEED = v; }, start: (players) => { setupPlayers = players; setupCount = players.length; startGame(false); }, B };
+
+// Draw an empty board behind the setup window.
+newState(setupPlayers.slice(0, setupCount));
+render();
+showSetup();
+}
+</script>
+</body>
+</html>
